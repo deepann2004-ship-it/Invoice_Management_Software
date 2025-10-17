@@ -130,6 +130,8 @@ export default function EmployeeDashboard() {
   })
   const [showQuotationConfirmDialog, setShowQuotationConfirmDialog] = useState(false)
   const [pendingQuotationData, setPendingQuotationData] = useState<any>(null)
+  const [discountEdited, setDiscountEdited] = useState(false)
+  const [taxEdited, setTaxEdited] = useState(false)
 
   useEffect(() => {
     setIsClient(true)
@@ -368,6 +370,13 @@ export default function EmployeeDashboard() {
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
+    if (name === 'discount') {
+      setDiscountEdited(value !== '');
+    }
+    if (name === 'taxRate') {
+      setTaxEdited(value !== '');
+    }
+
     setForm(prev => ({
       ...prev,
       [name]: name === 'taxRate' || name === 'discount' ? Number(value) : value
@@ -498,7 +507,9 @@ export default function EmployeeDashboard() {
         taxRate: 0,
         notes: "",
         terms: DEFAULT_TERMS
-      });
+      })
+      setDiscountEdited(false)
+      setTaxEdited(false)
       
       setShowQuotationConfirmDialog(false);
       setPendingQuotationData(null);
@@ -513,18 +524,39 @@ export default function EmployeeDashboard() {
   }
   const openInvoiceDialog = (quotation: any) => {
     setCurrentQuotation(quotation)
-    const lineItems = quotation.lineItems?.map((item: any) => ({
-      name: item.name,
-      description: item.description,
-      quantity: item.quantity,
-      unitPrice: item.unitPrice,
-      amount: item.amount,
-      originalAmount: item.amount,
-      negotiatedAmount: 0
-    })) || []
-    
-    const totalAmount = lineItems.reduce((sum: number, item: any) => sum + (item.amount || 0), 0)
-    
+
+    const discount = Math.max(0, Number(quotation.discount) || 0)
+    let discountApplied = false
+
+    const lineItems = (quotation.lineItems || []).map((item: any) => {
+      const baseAmount = Number(
+        item.amount ?? (item.quantity ?? 0) * (item.unitPrice ?? 0)
+      ) || 0
+
+      let finalAmount = baseAmount
+      if (!discountApplied && discount > 0 && baseAmount > 0) {
+        finalAmount = Math.max(0, baseAmount - discount)
+        discountApplied = true
+      }
+
+      const roundedBase = Number(baseAmount.toFixed(2))
+      const roundedFinal = Number(finalAmount.toFixed(2))
+
+      return {
+        name: item.name,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        amount: roundedFinal,
+        originalAmount: roundedBase,
+        negotiatedAmount: Number((roundedFinal - roundedBase).toFixed(2))
+      }
+    })
+
+    const totalAmount = Number(
+      lineItems.reduce((sum: number, item: any) => sum + (item.amount || 0), 0).toFixed(2)
+    )
+
     setInvoiceForm({
       lineItems,
       totalAmount
@@ -1081,7 +1113,8 @@ export default function EmployeeDashboard() {
                             min="0"
                             step="0.01"
                             name="discount"
-                            value={form.discount}
+                            value={discountEdited ? form.discount : ''}
+                            placeholder="0"
                             onChange={handleInputChange}
                             className="h-8 w-[120px] text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
@@ -1097,7 +1130,8 @@ export default function EmployeeDashboard() {
                             min="0"
                             step="0.1"
                             name="taxRate"
-                            value={form.taxRate}
+                            value={taxEdited ? form.taxRate : ''}
+                            placeholder="0"
                             onChange={handleInputChange}
                             className="h-8 w-[96px] text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                           />
@@ -1219,7 +1253,12 @@ export default function EmployeeDashboard() {
                                 minute: '2-digit'
                               })}
                             </p>
-                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                              {q.employeeName && (
+                                <span className="text-muted-foreground">
+                                  Raised by: <span className="font-medium text-foreground">{q.employeeName}</span>
+                                </span>
+                              )}
                               <span className="inline-flex items-center gap-2 rounded-full border bg-background/60 px-3 py-1">
                                 <span className="uppercase tracking-wide text-[10px] text-muted-foreground/70">Business TL</span>
                                 <span className="font-medium text-foreground">{q.businessTl?.name ?? "Not assigned"}</span>
@@ -1312,72 +1351,82 @@ export default function EmployeeDashboard() {
                         </div>
                       </div>
                       
-                      <div className="p-4 grid gap-4 md:grid-cols-2">
-                          <div className="space-y-2">
+                      <div className="p-3 grid gap-3 md:grid-cols-3">
+                          <div className="space-y-3">
                             <h4 className="font-medium">Client Details</h4>
-                            <div className="grid grid-cols-2 gap-2 text-sm">
-                              <div className="text-muted-foreground">Subject:</div>
-                              <div className="font-medium">{q.subject || 'N/A'}</div>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <div>
+                                <p className="text-sm text-muted-foreground">Subject</p>
+                                <p className="text-sm font-medium">{q.subject || 'N/A'}</p>
+                              </div>
                             
-                            <div className="text-muted-foreground">Due Date:</div>
-                            <div>{q.dueDate ? new Date(q.dueDate).toLocaleDateString() : 'N/A'}</div>
-                          </div>
-                        </div>
-                        
-                        <div className="space-y-2">
-                          <h4 className="font-medium">Financial Details</h4>
-                          <div className="grid grid-cols-2 gap-2 text-sm">
-                            <div className="text-muted-foreground">Currency:</div>
-                            <div className="font-medium">{q.currency || 'USD'}</div>
-                            
-                            <div className="text-muted-foreground">Amount:</div>
-                            <div>{getCurrencySymbol(q.currency)}{q.amount?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                            
-                            {q.discount > 0 && (
-                              <>
-                                <div className="text-muted-foreground">Discount:</div>
-                                <div>-{getCurrencySymbol(q.currency)}{q.discount?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                              </>
-                            )}
-                            
-                            {q.taxRate > 0 && (
-                              <>
-                                <div className="text-muted-foreground">Tax ({q.taxRate}%):</div>
-                                <div>{getCurrencySymbol(q.currency)}{(q.taxAmount || 0)?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                              </>
-                            )}
-                            
-                            <div className="text-muted-foreground font-medium">Total:</div>
-                            <div className="font-semibold">
-                              {getCurrencySymbol(q.currency)}{(q.total || q.amount)?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            <div>
+                                <p className="text-sm text-muted-foreground">Due Date</p>
+                                <p className="text-sm font-medium">{q.dueDate ? new Date(q.dueDate).toLocaleDateString() : 'N/A'}</p>
+                              </div>
                             </div>
                           </div>
-                        </div>
                         
-                        {q.lineItems?.length > 0 && (
-                          <div className="md:col-span-2 space-y-2">
-                            <h4 className="font-medium">Products/Services</h4>
-                            <div className="flex flex-wrap gap-2">
-                              {q.lineItems.map((item: any, idx: number) => (
+                        <div className="space-y-2">
+                          <h4 className="font-medium">Products/Services</h4>
+                          <div className="flex flex-wrap gap-2">
+                            {Array.isArray(q.lineItems) && q.lineItems.length > 0 ? (
+                              q.lineItems.map((item: any, idx: number) => (
                                 <span 
                                   key={idx} 
                                   className="text-xs bg-muted px-2 py-1 rounded-md text-muted-foreground"
                                 >
                                   {item.name || item.description}
                                 </span>
-                              ))}
-                            </div>
+                              ))
+                            ) : (
+                              <span className="text-xs text-muted-foreground">No items</span>
+                            )}
                           </div>
-                        )}
+                        </div>
+
+                        <div className="space-y-3">
+                          <h4 className="font-medium">Financial Details</h4>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <p className="text-sm text-muted-foreground">Currency</p>
+                                <p className="text-sm font-medium">{q.currency || 'USD'}</p>
+                              </div>
+                            
+                            <div>
+                                <p className="text-sm text-muted-foreground">Amount</p>
+                                <p className="text-sm font-medium">{getCurrencySymbol(q.currency)}{((q.total ?? q.amount ?? 0) + (q.discount ?? 0))?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                              </div>
+                            
+                            {q.discount > 0 && (
+                              <div>
+                                <p className="text-sm text-muted-foreground">Discount</p>
+                                <p className="text-sm font-medium">-{getCurrencySymbol(q.currency)}{q.discount?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                              </div>
+                            )}
+                            
+                            {q.taxRate > 0 && (
+                              <div>
+                                <p className="text-sm text-muted-foreground">Tax ({q.taxRate}%)</p>
+                                <p className="text-sm font-medium">{getCurrencySymbol(q.currency)}{(q.taxAmount || 0)?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                              </div>
+                            )}
+                            
+                            <div>
+                                <p className="text-sm text-muted-foreground">Total</p>
+                                <p className="text-sm font-semibold">{getCurrencySymbol(q.currency)}{(q.total || q.amount)?.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                              </div>
+                          </div>
+                        </div>
                         
                         {q.notes && (
-                          <div className="md:col-span-2 space-y-2">
+                          <div className="md:col-span-3 space-y-2">
                             <h4 className="font-medium">Notes</h4>
                             <p className="text-sm text-muted-foreground whitespace-pre-line">{q.notes}</p>
                           </div>
                         )}
                         
-                        <div className="md:col-span-2 pt-4 border-t flex justify-between items-center">
+                        <div className="md:col-span-3 pt-4 border-t flex justify-between items-center">
                           <div className="space-x-2">
                             {q.terms && (
                               <Button 
@@ -1569,7 +1618,12 @@ export default function EmployeeDashboard() {
                                 minute: '2-digit'
                               }) : '—'}
                             </p>
-                            <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                            <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                              {inv.employeeName && (
+                                <span className="text-muted-foreground">
+                                  Raised by: <span className="font-medium text-foreground">{inv.employeeName}</span>
+                                </span>
+                              )}
                               <span className="inline-flex items-center gap-2 rounded-full border bg-background/60 px-3 py-1">
                                 <span className="uppercase tracking-wide text-[10px] text-muted-foreground/70">Business TL</span>
                                 <span className="font-medium text-foreground">{inv.businessTl?.name ?? "Not assigned"}</span>
@@ -1669,44 +1723,26 @@ export default function EmployeeDashboard() {
                         </div>
                       </div>
 
-                      <div className="p-4 grid gap-4 md:grid-cols-2">
-                        <div className="space-y-2">
+                      <div className="p-3 grid gap-3 md:grid-cols-3">
+                        <div className="space-y-3">
                           <h4 className="font-medium">Client Details</h4>
-                          <div className="grid grid-cols-2 gap-2 text-sm">
-                            <div className="text-muted-foreground">Subject:</div>
-                            <div className="font-medium">{inv.subject || quotationById[inv.quotationId]?.subject || 'N/A'}</div>
-
-                            <div className="text-muted-foreground">Due Date:</div>
-                            <div>{(inv.dueDate || quotationById[inv.quotationId]?.dueDate) ? new Date(inv.dueDate || quotationById[inv.quotationId]?.dueDate).toLocaleDateString() : 'N/A'}</div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <p className="text-sm text-muted-foreground">Subject</p>
+                              <p className="text-sm font-medium">{inv.subject || quotationById[inv.quotationId]?.subject || 'N/A'}</p>
+                            </div>
+                            <div>
+                              <p className="text-sm text-muted-foreground">Due Date</p>
+                              <p className="text-sm font-medium">{(inv.dueDate || quotationById[inv.quotationId]?.dueDate) ? new Date(inv.dueDate || quotationById[inv.quotationId]?.dueDate).toLocaleDateString() : 'N/A'}</p>
+                            </div>
                           </div>
                         </div>
 
                         <div className="space-y-2">
-                          <h4 className="font-medium">Financial Details</h4>
-                          <div className="grid grid-cols-2 gap-2 text-sm">
-                            <div className="text-muted-foreground">Currency:</div>
-                            <div className="font-medium">{inv.currency || 'USD'}</div>
-                            
-                            <div className="text-muted-foreground">Quoted Total:</div>
-                            <div>{getCurrencySymbol(inv.currency)}{(inv.originalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-
-                            <div className="text-muted-foreground">Negotiation:</div>
-                            <div className={`${(inv.negotiatedAmount || 0) < 0 ? 'text-red-600' : (inv.negotiatedAmount || 0) > 0 ? 'text-green-600' : 'text-muted-foreground' }`}>
-                              {((inv.negotiatedAmount || 0) < 0 ? '-' : (inv.negotiatedAmount || 0) > 0 ? '+' : '')}{getCurrencySymbol(inv.currency)}{Math.abs(inv.negotiatedAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </div>
-
-                            <div className="text-muted-foreground font-medium">Final Total:</div>
-                            <div className="font-semibold">
-                              {getCurrencySymbol(inv.currency)}{(inv.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                            </div>
-                          </div>
-                        </div>
-
-                        {inv.lineItems?.length > 0 && (
-                          <div className="md:col-span-2 space-y-2">
-                            <h4 className="font-medium">Products/Services</h4>
-                            <div className="flex flex-wrap gap-2">
-                              {inv.lineItems.map((item: any, idx: number) => {
+                          <h4 className="font-medium">Products/Services</h4>
+                          <div className="flex flex-wrap gap-2">
+                            {Array.isArray(inv.lineItems) && inv.lineItems.length > 0 ? (
+                              inv.lineItems.map((item: any, idx: number) => {
                                 const fallbackName = quotationById[inv.quotationId]?.lineItems?.[idx]?.name
                                   || quotationById[inv.quotationId]?.lineItems?.[idx]?.description;
                                 const displayName = item.name || fallbackName || item.description;
@@ -1718,12 +1754,48 @@ export default function EmployeeDashboard() {
                                     {displayName}
                                   </span>
                                 );
-                              })}
+                              })
+                            ) : (
+                              <span className="text-xs text-muted-foreground">No items</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="space-y-3">
+                          <h4 className="font-medium">Financial Details</h4>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                              <p className="text-sm text-muted-foreground">Currency</p>
+                              <p className="text-sm font-medium">{inv.currency || 'USD'}</p>
+                            </div>
+                            <div>
+                              <p className="text-sm text-muted-foreground">Quoted Total</p>
+                              <p className="text-sm font-medium">{getCurrencySymbol(inv.currency)}{(inv.originalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                            </div>
+                            <div>
+                              <p className="text-sm text-muted-foreground">Negotiation</p>
+                              <p
+                                className={`text-sm font-medium ${
+                                  (inv.negotiatedAmount || 0) < 0
+                                    ? 'text-red-600'
+                                    : (inv.negotiatedAmount || 0) > 0
+                                      ? 'text-green-600'
+                                      : 'text-muted-foreground'
+                                }`}
+                              >
+                                {((inv.negotiatedAmount || 0) < 0 ? '-' : (inv.negotiatedAmount || 0) > 0 ? '+' : '')}{getCurrencySymbol(inv.currency)}{Math.abs(inv.negotiatedAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </p>
+                            </div>
+                            <div>
+                              <p className="text-sm text-muted-foreground">Final Total</p>
+                              <p className="text-sm font-semibold">
+                                {getCurrencySymbol(inv.currency)}{(inv.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </p>
                             </div>
                           </div>
-                        )}
+                        </div>
 
-                        <div className="md:col-span-2 pt-2 border-t flex justify-between items-center">
+                        <div className="md:col-span-3 pt-4 border-t flex justify-between items-center">
                           <div className="text-sm text-muted-foreground">
                             Quotation: {getCurrencySymbol(inv.currency)}{Number(inv.originalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Final: {getCurrencySymbol(inv.currency)}{Number(inv.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Negotiation: {((inv.negotiatedAmount || 0) < 0 ? '-' : (inv.negotiatedAmount || 0) > 0 ? '+' : '')}{getCurrencySymbol(inv.currency)}{Math.abs(inv.negotiatedAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                           </div>
@@ -2516,23 +2588,27 @@ export default function EmployeeDashboard() {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-2 text-sm">
                   <div className="text-muted-foreground text-center sm:text-left">Quotation Total</div>
                   <div className="text-muted-foreground text-center">Final Invoice Total</div>
-                  <div className="text-muted-foreground text-center sm:text-right">Negotiation </div>
+                  <div className="text-muted-foreground text-center sm:text-right">Negotiation</div>
 
-                  <div className="font-medium text-center sm:text-left">
-                    {getCurrencySymbol(currentQuotation?.currency)}{invoiceForm.lineItems.reduce((sum, item) => sum + (item.originalAmount || 0), 0).toFixed(2)}
-                  </div>
-                  <div className="font-semibold text-center">
-                    {getCurrencySymbol(currentQuotation?.currency)}{invoiceForm.totalAmount.toFixed(2)}
-                  </div>
                   {(() => {
-                    const original = invoiceForm.lineItems.reduce((sum, item) => sum + (item.originalAmount || 0), 0)
-                    const negotiation = invoiceForm.totalAmount - original
-                    const sign = negotiation < 0 ? '-' : negotiation > 0 ? '+' : ''
-                    const cls = negotiation < 0 ? 'text-red-600' : negotiation > 0 ? 'text-green-600' : 'text-muted-foreground'
+                    const originalTotal = invoiceForm.lineItems.reduce((sum, item) => sum + (item.originalAmount || 0), 0)
+                    const negotiationAmount = originalTotal - invoiceForm.totalAmount
+                    const finalTotal = originalTotal - negotiationAmount
+                    const sign = negotiationAmount > 0 ? '-' : negotiationAmount < 0 ? '+' : ''
+                    const cls = negotiationAmount > 0 ? 'text-red-600' : negotiationAmount < 0 ? 'text-green-600' : 'text-muted-foreground'
+
                     return (
-                      <div className={`font-semibold text-center sm:text-right ${cls}`}>
-                        {sign}{getCurrencySymbol(currentQuotation?.currency)}{Math.abs(negotiation).toFixed(2)}
-                      </div>
+                      <>
+                        <div className="font-medium text-center sm:text-left">
+                          {getCurrencySymbol(currentQuotation?.currency)}{originalTotal.toFixed(2)}
+                        </div>
+                        <div className="font-semibold text-center">
+                          {getCurrencySymbol(currentQuotation?.currency)}{finalTotal.toFixed(2)}
+                        </div>
+                        <div className={`font-semibold text-center sm:text-right ${cls}`}>
+                          {sign}{getCurrencySymbol(currentQuotation?.currency)}{Math.abs(negotiationAmount).toFixed(2)}
+                        </div>
+                      </>
                     )
                   })()}
                 </div>
