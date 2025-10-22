@@ -1261,7 +1261,7 @@ function InvoicesSection() {
 
                   <div className="md:col-span-3 pt-4 border-t flex justify-between items-center">
                     <div className="text-sm text-muted-foreground">
-                      Quotation: ${Number(inv.originalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Final: ${Number(inv.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Negotiation: {((inv.negotiatedAmount || 0) < 0 ? '-' : (inv.negotiatedAmount || 0) > 0 ? '+' : '')}${Math.abs(inv.negotiatedAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      Quotation: {getCurrencySymbol(inv.currency)}{Number(inv.originalAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Final: {getCurrencySymbol(inv.currency)}{Number(inv.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} · Negotiation: {((inv.negotiatedAmount || 0) < 0 ? '-' : (inv.negotiatedAmount || 0) > 0 ? '+' : '')}{getCurrencySymbol(inv.currency)}{Math.abs(inv.negotiatedAmount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </div>
                     <div className="flex gap-2">
                       {(() => {
